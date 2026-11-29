@@ -10,9 +10,9 @@
 
 const KEY = 'momoi_acquisition';
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-// Địa chỉ trang cẩm nang. Trước khi gắn xong tên miền camnang.momoi.com.vn,
-// đặt VITE_CAMNANG_URL = địa chỉ .vercel.app của trang cẩm nang.
-export const CAMNANG_URL = (import.meta.env.VITE_CAMNANG_URL || 'https://camnang.momoi.com.vn').replace(/\/$/, '');
+// Địa chỉ trang cẩm nang (project momoi-camnang trên Vercel). Khi tên miền
+// camnang.momoi.com.vn chạy rồi thì đổi giá trị mặc định này, hoặc đặt VITE_CAMNANG_URL.
+export const CAMNANG_URL = (import.meta.env.VITE_CAMNANG_URL || 'https://momoi-camnang.vercel.app').replace(/\/$/, '');
 const CAMNANG_HOSTS = new Set(['camnang.momoi.com.vn', new URL(CAMNANG_URL).hostname]);
 
 const clean = (value) => {
