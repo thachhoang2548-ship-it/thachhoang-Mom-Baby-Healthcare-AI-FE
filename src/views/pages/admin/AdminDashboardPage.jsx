@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import adminService from "../../../models/services/adminService";
 import AdminPaymentsPanel from "./AdminPaymentsPanel";
 import AdminFeedbackPanel from "./AdminFeedbackPanel";
+import AdminAcquisitionPanel from "./AdminAcquisitionPanel";
 import { demoRevenueSummary } from "./demoPayments";
 import {
   Users,
@@ -255,6 +256,20 @@ export default function AdminDashboardPage() {
           >
             <Users className="w-4 h-4" aria-hidden="true" />
             <span>Người dùng & doanh thu</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "sources"}
+            onClick={() => setActiveTab("sources")}
+            className={`min-h-[44px] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-colors inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-brand ${
+              activeTab === "sources"
+                ? "bg-theme-brand text-theme-surface shadow-sm"
+                : "bg-theme-page text-theme-ink border border-theme-line hover:bg-theme-brand-soft"
+            }`}
+          >
+            <TrendingUp className="w-4 h-4" aria-hidden="true" />
+            <span>Nguồn người dùng</span>
           </button>
           <button
             type="button"
@@ -685,6 +700,8 @@ export default function AdminDashboardPage() {
             </div>
           </section>
         </div>
+      ) : activeTab === "sources" ? (
+        <AdminAcquisitionPanel />
       ) : activeTab === "risk" ? (
         <section className="space-y-4">
           <h2 className="text-lg font-bold text-theme-ink flex items-center gap-2">

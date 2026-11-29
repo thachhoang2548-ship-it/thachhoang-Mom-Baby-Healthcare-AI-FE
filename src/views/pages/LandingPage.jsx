@@ -24,6 +24,7 @@ import ScientificEvidenceFooter from '../components/common/ScientificEvidenceFoo
 import MedicalDisclaimer from '../components/common/MedicalDisclaimer';
 import ColorSchemeToggle from '../components/common/ColorSchemeToggle';
 import { ADVISOR_DOCTOR } from '../../config/advisor';
+import { camnangLink } from '../../utils/acquisition';
 import { applyBabyThemeToDom } from '../../hooks/useBabyTheme';
 
 const JOURNEY_CHAPTERS = [
@@ -565,6 +566,12 @@ export default function LandingPage() {
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <ColorSchemeToggle variant="segmented" />
+              <a
+                href={camnangLink('footer', 'landing')}
+                className="inline-flex min-h-[44px] items-center font-semibold text-theme-ink underline decoration-theme-line underline-offset-4 hover:text-theme-brand"
+              >
+                Cẩm nang cho mẹ
+              </a>
               <Link
                 to="/consent"
                 className="inline-flex min-h-[44px] items-center text-theme-ink underline decoration-theme-line underline-offset-4 hover:text-theme-brand"

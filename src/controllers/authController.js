@@ -10,6 +10,7 @@
  */
 import { create } from 'zustand';
 import axios from 'axios';
+import { getAcquisitionForSignup, clearAcquisition } from '../utils/acquisition';
 import authService from '../models/services/authService';
 import axiosClient, { injectAuthStore } from '../models/api/axiosClient';
 
@@ -58,7 +59,10 @@ export const useAuthController = create((set, get) => ({
   },
 
   register: async (email, password, fullName) => {
-    return await authService.register(email, password, fullName);
+    const res = await authService.register(email, password, fullName, getAcquisitionForSignup());
+    // Nguồn đã gắn vào tài khoản mới: xoá để không gửi lại cho lần đăng ký khác trên máy này.
+    if (res?.success) clearAcquisition();
+    return res;
   },
 
   logout: async () => {

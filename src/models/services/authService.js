@@ -16,8 +16,9 @@ const authService = {
     return response.data; // Returns ApiResponse<AuthResponseDto>
   },
 
-  register: async (email, password, fullName) => {
-    const response = await axiosClient.post('/api/auth/register', { email, password, fullName });
+  // acquisition: nguồn đăng ký (UTM lần chạm đầu) hoặc null, xem src/utils/acquisition.js
+  register: async (email, password, fullName, acquisition = null) => {
+    const response = await axiosClient.post('/api/auth/register', { email, password, fullName, acquisition });
     return response.data; // Returns ApiResponse<AuthResponseDto>
   },
 

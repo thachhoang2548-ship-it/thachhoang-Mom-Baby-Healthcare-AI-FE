@@ -165,6 +165,31 @@ const adminService = {
       toast.error(errMsg);
       throw error;
     }
+  },
+
+  // ─── Nguồn người dùng (UTM lúc đăng ký) ────────────────────────────────
+  // from/to: ISO string, lọc theo ngày đăng ký, to không bao gồm.
+
+  getAcquisitionReport: async ({ from, to } = {}) => {
+    const res = await axiosClient.get("/api/admin/acquisition/report", { params: { from, to } });
+    return res.data;
+  },
+
+  // source = "__none__" để lọc tài khoản không rõ nguồn
+  getAcquisitionUsers: async ({ from, to, source, campaign } = {}) => {
+    const res = await axiosClient.get("/api/admin/acquisition/users", { params: { from, to, source, campaign } });
+    return res.data;
+  },
+
+  // dto: { source, medium, campaign, content, reason }
+  updateAcquisition: async (userId, dto) => {
+    const res = await axiosClient.put(`/api/admin/acquisition/users/${userId}`, dto);
+    return res.data;
+  },
+
+  getAcquisitionHistory: async (userId) => {
+    const res = await axiosClient.get(`/api/admin/acquisition/users/${userId}/history`);
+    return res.data;
   }
 };
 

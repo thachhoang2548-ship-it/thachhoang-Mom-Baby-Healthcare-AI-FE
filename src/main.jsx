@@ -5,6 +5,10 @@ import './index.css'
 import App from './App.jsx'
 import { registerOffline } from './utils/offline'
 import { API_BASE_URL } from './models/api/axiosClient'
+import { captureAcquisition } from './utils/acquisition'
+
+// Ghi nhận nguồn (UTM) trước khi router có thể đổi URL, để gửi kèm lúc mẹ đăng ký.
+captureAcquisition()
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
