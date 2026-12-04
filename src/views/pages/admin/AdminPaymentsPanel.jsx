@@ -2,17 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Search, SlidersHorizontal } from 'lucide-react';
 import toast from 'react-hot-toast';
 import adminService from '../../../models/services/adminService';
+import { currentMonthKey, formatMonthLabel, getMonthQuery, isInMonth } from '../../../utils/monthRange';
 
 const formatMoney = (amount) => `${Number(amount || 0).toLocaleString('vi-VN')} đ`;
 const formatDate = (value) => (value ? new Date(value).toLocaleString('vi-VN') : 'Chưa có');
-const currentMonth = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-};
-const currentDate = () => {
-  const now = new Date();
-  return `${currentMonth()}-${String(now.getDate()).padStart(2, '0')}`;
-};
 
 const STATUS_META = {
   Completed: { badge: 'bg-status-ok-bg text-status-ok-text border-status-ok-line', label: 'Hoàn tất' },
@@ -21,9 +14,9 @@ const STATUS_META = {
   Cancelled: { badge: 'bg-theme-page text-theme-muted border-theme-line', label: 'Đã hủy' },
 };
 
-export default function AdminPaymentsPanel() {
+export default function AdminPaymentsPanel({ month: monthProp }) {
   const [emailFilter, setEmailFilter] = useState('');
-  const month = useMemo(currentMonth, []);
+  const month = monthProp || currentMonthKey();
   const [transactions, setTransactions] = useState([]);
   const [completedRevenue, setCompletedRevenue] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -35,17 +28,20 @@ export default function AdminPaymentsPanel() {
       setLoading(true);
       setLoadError(false);
       try {
+        const { from, to } = getMonthQuery(month);
         const response = await adminService.getPaymentTransactions({
           status: 'Completed',
           email: emailFilter.trim() || undefined,
-          from: `${month}-01`,
-          to: currentDate(),
+          from,
+          to,
         });
         const result = response?.data ?? response;
-        const rows = Array.isArray(result?.transactions) ? result.transactions : [];
+        const allRows = Array.isArray(result?.transactions) ? result.transactions : [];
+        // Backend lọc theo mốc UTC nên được lấy rộng thêm 1 ngày; lọc lại đúng tháng theo giờ VN.
+        const rows = allRows.filter((row) => isInMonth(row.paidAt || row.updatedAt, month));
         if (!cancelled) {
           setTransactions(rows);
-          setCompletedRevenue(Number(result?.completedRevenue ?? rows.reduce((sum, row) => sum + Number(row.amount || 0), 0)));
+          setCompletedRevenue(rows.reduce((sum, row) => sum + Number(row.amount || 0), 0));
         }
       } catch {
         if (!cancelled) {
@@ -61,14 +57,11 @@ export default function AdminPaymentsPanel() {
     return () => { cancelled = true; };
   }, [emailFilter, month]);
 
-  const monthLabel = useMemo(() => {
-    const [year, monthNumber] = month.split('-').map(Number);
-    return new Date(year, monthNumber - 1, 1).toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' });
-  }, [month]);
+  const monthLabel = useMemo(() => formatMonthLabel(month), [month]);
 
   const exportCsv = () => {
     if (transactions.length === 0) {
-      toast.error('Không có giao dịch trong tháng này để xuất.');
+      toast.error(`Không có giao dịch trong ${monthLabel} để xuất.`);
       return;
     }
     const header = ['OrderCode', 'Email', 'Plan', 'Amount', 'Status', 'Method', 'PaidAt'];
@@ -158,7 +151,7 @@ export default function AdminPaymentsPanel() {
             ) : loadError ? (
               <tr><td colSpan={6} className="px-4 py-8 text-center text-status-danger-text font-semibold">Không tải được dữ liệu giao dịch từ máy chủ.</td></tr>
             ) : transactions.length === 0 ? (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-theme-muted font-semibold">Không có giao dịch hoàn tất trong tháng này.</td></tr>
+              <tr><td colSpan={6} className="px-4 py-8 text-center text-theme-muted font-semibold">Không có giao dịch hoàn tất trong {monthLabel}.</td></tr>
             ) : (
               transactions.map((txn) => {
                 const status = STATUS_META[txn.status] || STATUS_META.Cancelled;

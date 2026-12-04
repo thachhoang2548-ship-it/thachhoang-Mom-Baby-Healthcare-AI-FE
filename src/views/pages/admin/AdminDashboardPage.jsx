@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import adminService from "../../../models/services/adminService";
 import AdminPaymentsPanel from "./AdminPaymentsPanel";
 import AdminFeedbackPanel from "./AdminFeedbackPanel";
@@ -36,23 +36,26 @@ import {
 } from "recharts";
 import toast from "react-hot-toast";
 import { useThemeColors } from "../../../hooks/useThemeColors";
+import {
+  currentMonthKey,
+  daysInMonth,
+  formatMonthLabel,
+  getMonthQuery,
+  isCurrentMonth,
+  isInMonth,
+  recentMonthOptions,
+  todayKey,
+  vnDayKey,
+} from "../../../utils/monthRange";
 
-const getCurrentMonthRange = () => {
-  const now = new Date();
-  const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  return {
-    from: dateKey(new Date(now.getFullYear(), now.getMonth(), 1)),
-    to: dateKey(now),
-    year: now.getFullYear(),
-    monthIndex: now.getMonth(),
-    today: dateKey(now),
-  };
-};
-
-const summarizeMonthTransactions = (response) => {
-  const transactions = response?.data?.transactions ?? response?.transactions ?? [];
-  const { to, year, monthIndex, today } = getCurrentMonthRange();
+const summarizeMonthTransactions = (response, monthKey) => {
+  const allTransactions = response?.data?.transactions ?? response?.transactions ?? [];
+  const transactions = allTransactions.filter((transaction) =>
+    isInMonth(transaction.paidAt || transaction.updatedAt, monthKey)
+  );
+  const today = todayKey();
   const revenueByDay = new Map();
+  const countByDay = new Map();
   const plans = new Map();
   let todayRevenue = 0;
   let totalRevenue = 0;
@@ -63,12 +66,12 @@ const summarizeMonthTransactions = (response) => {
     totalRevenue += amount;
     if (transaction.userId) payingUsers.add(transaction.userId);
 
-    const timestamp = transaction.paidAt || transaction.updatedAt;
-    const localDay = timestamp
-      ? new Date(timestamp).toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 10)
-      : "";
+    const localDay = vnDayKey(transaction.paidAt || transaction.updatedAt);
     if (localDay === today) todayRevenue += amount;
-    if (localDay) revenueByDay.set(localDay, (revenueByDay.get(localDay) || 0) + amount);
+    if (localDay) {
+      revenueByDay.set(localDay, (revenueByDay.get(localDay) || 0) + amount);
+      countByDay.set(localDay, (countByDay.get(localDay) || 0) + 1);
+    }
 
     const key = `${transaction.planCode || "unknown"}|${transaction.tier || ""}|${transaction.durationMonths || 0}`;
     const plan = plans.get(key) || {
@@ -83,23 +86,18 @@ const summarizeMonthTransactions = (response) => {
     plans.set(key, plan);
   });
 
-  const days = Array.from({ length: new Date(year, monthIndex + 1, 0).getDate() }, (_, index) => {
-    const month = `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`;
-    return { month, revenue: revenueByDay.get(month) || 0, transactionCount: 0 };
-  }).filter((day) => day.month <= to);
+  const days = Array.from({ length: daysInMonth(monthKey) }, (_, index) => {
+    const day = `${monthKey}-${String(index + 1).padStart(2, "0")}`;
+    return { month: day, revenue: revenueByDay.get(day) || 0, transactionCount: countByDay.get(day) || 0 };
+  }).filter((day) => day.month <= today);
 
-  transactions.forEach((transaction) => {
-    const timestamp = transaction.paidAt || transaction.updatedAt;
-    if (!timestamp) return;
-    const localDay = new Date(timestamp).toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 10);
-    const day = days.find((item) => item.month === localDay);
-    if (day) day.transactionCount += 1;
-  });
+  const elapsedDays = Math.max(days.length, 1);
 
   return {
     totalRevenue,
     monthlyRevenue: totalRevenue,
     todayRevenue,
+    averageDailyRevenue: Math.round(totalRevenue / elapsedDays),
     completedTransactionCount: transactions.length,
     payingUserCount: payingUsers.size,
     byPlan: Array.from(plans.values()).sort((a, b) => b.revenue - a.revenue),
@@ -117,6 +115,10 @@ export default function AdminDashboardPage() {
   const [businessRules, setBusinessRules] = useState([]);
   const [revenueSummary, setRevenueSummary] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [selectedMonth, setSelectedMonth] = useState(currentMonthKey);
+  const monthOptions = useMemo(() => recentMonthOptions(12), []);
+  const viewingCurrentMonth = isCurrentMonth(selectedMonth);
+  const selectedMonthLabel = formatMonthLabel(selectedMonth);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createForm, setCreateForm] = useState({
@@ -160,7 +162,7 @@ export default function AdminDashboardPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const monthRange = getCurrentMonthRange();
+      const monthRange = getMonthQuery(selectedMonth);
       if (activeTab === "users") {
         const [usersResult, revenueResult] = await Promise.allSettled([
           adminService.getAllUsers(),
@@ -171,7 +173,7 @@ export default function AdminDashboardPage() {
         const usersData = usersRes?.data ?? usersRes;
         if (Array.isArray(usersData)) setUsers(usersData);
         if (revenueRes?.success !== false && revenueRes) {
-          setRevenueSummary(summarizeMonthTransactions(revenueRes));
+          setRevenueSummary(summarizeMonthTransactions(revenueRes, selectedMonth));
         }
       } else if (activeTab === "risk") {
         const res = await adminService.getUsersAtRisk();
@@ -183,14 +185,14 @@ export default function AdminDashboardPage() {
         else if (Array.isArray(res.data)) setBusinessRules(res.data);
       } else if (activeTab === "revenue") {
         const res = await adminService.getPaymentTransactions({ status: "Completed", from: monthRange.from, to: monthRange.to });
-        if (res?.success !== false) setRevenueSummary(summarizeMonthTransactions(res));
+        if (res?.success !== false) setRevenueSummary(summarizeMonthTransactions(res, selectedMonth));
       }
     } catch (err) {
       console.error("Failed to load admin data", err);
     } finally {
       setLoading(false);
     }
-  }, [activeTab]);
+  }, [activeTab, selectedMonth]);
 
   useEffect(() => {
     loadData();
@@ -377,6 +379,22 @@ export default function AdminDashboardPage() {
               <Users className="w-5 h-5 text-theme-brand" aria-hidden="true" />
               <span>Tổng quan vận hành & danh sách tài khoản</span>
             </h2>
+            <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-2xl border border-theme-line bg-theme-surface text-xs sm:text-sm font-bold text-theme-ink">
+              <span className="text-theme-muted">Xem dữ liệu</span>
+              <select
+                value={selectedMonth}
+                onChange={(event) => setSelectedMonth(event.target.value)}
+                className="bg-transparent font-bold text-theme-ink focus:outline-none cursor-pointer"
+                aria-label="Chọn tháng xem doanh thu và giao dịch"
+              >
+                {monthOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               onClick={() => setShowCreateModal(true)}
@@ -385,6 +403,7 @@ export default function AdminDashboardPage() {
               <UserPlus className="w-4 h-4" aria-hidden="true" />
               <span>Tạo tài khoản Nhân viên / Chuyên gia</span>
             </button>
+            </div>
           </div>
 
           {revenueSummary ? (
@@ -392,25 +411,27 @@ export default function AdminDashboardPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
                   {
-                    label: "Doanh thu tháng này",
+                    label: viewingCurrentMonth ? "Doanh thu tháng này" : `Doanh thu ${selectedMonthLabel}`,
                     value: formatMoney(revenueSummary.totalRevenue),
                     icon: DollarSign,
                     iconBox: "bg-status-ok-bg text-status-ok border border-status-ok-line",
                   },
                   {
-                    label: "Giao dịch trong tháng",
+                    label: viewingCurrentMonth ? "Giao dịch trong tháng" : `Giao dịch ${selectedMonthLabel}`,
                     value: revenueSummary.completedTransactionCount || 0,
                     icon: TrendingUp,
                     iconBox: "bg-theme-brand-soft text-theme-brand border border-theme-brand/20",
                   },
                   {
-                    label: "Doanh thu hôm nay",
-                    value: formatMoney(revenueSummary.todayRevenue),
+                    label: viewingCurrentMonth ? "Doanh thu hôm nay" : "Trung bình mỗi ngày",
+                    value: formatMoney(
+                      viewingCurrentMonth ? revenueSummary.todayRevenue : revenueSummary.averageDailyRevenue
+                    ),
                     icon: CreditCard,
                     iconBox: "bg-theme-page text-theme-ink border border-theme-line",
                   },
                   {
-                    label: "Hội viên trả phí tháng này",
+                    label: viewingCurrentMonth ? "Hội viên trả phí tháng này" : `Hội viên trả phí ${selectedMonthLabel}`,
                     value: revenueSummary.payingUserCount || 0,
                     icon: Users,
                     iconBox: "bg-status-warn-bg text-status-warn-text border border-status-warn-line/40",
@@ -441,7 +462,9 @@ export default function AdminDashboardPage() {
                   <div className="flex items-center justify-between gap-3 mb-4">
                     <div>
                       <h3 className="text-base font-bold text-theme-ink">Xu hướng doanh thu</h3>
-                      <p className="text-xs font-medium text-theme-muted mt-0.5">Theo ngày trong tháng hiện tại</p>
+                      <p className="text-xs font-medium text-theme-muted mt-0.5">
+                        {viewingCurrentMonth ? "Theo ngày trong tháng hiện tại" : `Theo ngày trong ${selectedMonthLabel}`}
+                      </p>
                     </div>
                     <div className="w-10 h-10 rounded-2xl bg-theme-brand-soft text-theme-brand flex items-center justify-center">
                       <TrendingUp className="w-5 h-5" aria-hidden="true" />
@@ -680,7 +703,7 @@ export default function AdminDashboardPage() {
             </section>
           )}
 
-          <AdminPaymentsPanel />
+          <AdminPaymentsPanel month={selectedMonth} />
           <AdminFeedbackPanel />
 
           {/* Bảng người dùng */}
