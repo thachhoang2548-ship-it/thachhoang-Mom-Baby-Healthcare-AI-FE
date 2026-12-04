@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from "react";
 import adminService from "../../../models/services/adminService";
 import AdminPaymentsPanel from "./AdminPaymentsPanel";
 import AdminFeedbackPanel from "./AdminFeedbackPanel";
-import { demoRevenueSummary } from "./demoPayments";
 import {
   Users,
   Lock,
@@ -45,7 +44,7 @@ export default function AdminDashboardPage() {
   const [users, setUsers] = useState([]);
   const [riskUsers, setRiskUsers] = useState([]);
   const [businessRules, setBusinessRules] = useState([]);
-  const [revenueSummary, setRevenueSummary] = useState(demoRevenueSummary);
+  const [revenueSummary, setRevenueSummary] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -91,11 +90,16 @@ export default function AdminDashboardPage() {
     setLoading(true);
     try {
       if (activeTab === "users") {
-        const res = await adminService.getAllUsers();
-        if (res.isSuccess && res.data) setUsers(res.data);
-        else if (Array.isArray(res.data)) setUsers(res.data);
-
-        setRevenueSummary(demoRevenueSummary);
+        const [usersResult, revenueResult] = await Promise.allSettled([
+          adminService.getAllUsers(),
+          adminService.getRevenueSummary(),
+        ]);
+        const usersRes = usersResult.status === "fulfilled" ? usersResult.value : null;
+        const revenueRes = revenueResult.status === "fulfilled" ? revenueResult.value : null;
+        const usersData = usersRes?.data ?? usersRes;
+        if (Array.isArray(usersData)) setUsers(usersData);
+        const revenueData = revenueRes?.data ?? revenueRes;
+        if (revenueRes?.success !== false && revenueData) setRevenueSummary(revenueData);
       } else if (activeTab === "risk") {
         const res = await adminService.getUsersAtRisk();
         if (res.isSuccess && res.data) setRiskUsers(res.data);
@@ -105,7 +109,8 @@ export default function AdminDashboardPage() {
         if (res.isSuccess && res.data) setBusinessRules(res.data);
         else if (Array.isArray(res.data)) setBusinessRules(res.data);
       } else if (activeTab === "revenue") {
-        setRevenueSummary(demoRevenueSummary);
+        const res = await adminService.getRevenueSummary();
+        if (res?.success !== false && res?.data) setRevenueSummary(res.data);
       }
     } catch (err) {
       console.error("Failed to load admin data", err);
@@ -309,7 +314,7 @@ export default function AdminDashboardPage() {
             </button>
           </div>
 
-          {revenueSummary && (
+          {revenueSummary ? (
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
@@ -596,6 +601,10 @@ export default function AdminDashboardPage() {
                 </section>
               </div>
             </div>
+          ) : (
+            <section className="rounded-3xl border border-theme-line bg-theme-surface p-6 text-sm font-medium text-theme-muted">
+              Chưa tải được số liệu doanh thu từ máy chủ. Hãy tải lại trang để thử lại.
+            </section>
           )}
 
           <AdminPaymentsPanel />
