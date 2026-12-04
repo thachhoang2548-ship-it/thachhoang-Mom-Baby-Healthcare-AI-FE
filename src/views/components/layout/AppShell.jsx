@@ -46,6 +46,7 @@ import {
   WifiOff,
   ChevronRight,
   PhoneIncoming,
+  BookOpen,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -221,6 +222,13 @@ export default function AppShell() {
           { label: 'Kiểm tra triệu chứng', path: '/symptoms', icon: Stethoscope },
           { label: 'Bác sĩ gọi lại', path: '/doctor-callback', icon: PhoneIncoming },
           { label: 'Thư giãn', path: '/relax', icon: Headphones },
+          // Link ngoài sang blog Cẩm nang (mở tab mới), gắn UTM để biết người đọc đến từ app
+          {
+            label: 'Cẩm nang cho mẹ',
+            path: 'external:camnang',
+            href: 'https://momoi-camnang.vercel.app/?utm_source=momoi_app&utm_medium=menu&utm_campaign=sidebar',
+            icon: BookOpen,
+          },
         ],
       },
       {
@@ -267,6 +275,22 @@ export default function AppShell() {
 
   const NavLink = ({ item, large = false }) => {
     const Icon = item.icon;
+    if (item.href) {
+      return (
+        <a
+          href={item.href}
+          target="_blank"
+          rel="noopener"
+          className={`group flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 ${
+            large ? 'py-3.5 text-base' : 'py-2.5 text-sm'
+          } font-semibold text-theme-ink/85 transition-colors hover:bg-theme-surface hover:text-theme-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme-brand focus-visible:ring-offset-1`}
+        >
+          <Icon className="h-[18px] w-[18px] shrink-0 text-theme-muted transition-colors group-hover:text-theme-brand" />
+          <span className="truncate">{item.label}</span>
+          <ExternalLink className="ml-auto h-3.5 w-3.5 shrink-0 text-theme-muted" aria-label="(mở tab mới)" />
+        </a>
+      );
+    }
     const active = isPathActive(location.pathname, item.path);
     return (
       <Link
