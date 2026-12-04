@@ -9,6 +9,10 @@ const currentMonth = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 };
+const currentDate = () => {
+  const now = new Date();
+  return `${currentMonth()}-${String(now.getDate()).padStart(2, '0')}`;
+};
 
 const STATUS_META = {
   Completed: { badge: 'bg-status-ok-bg text-status-ok-text border-status-ok-line', label: 'Hoàn tất' },
@@ -19,7 +23,7 @@ const STATUS_META = {
 
 export default function AdminPaymentsPanel() {
   const [emailFilter, setEmailFilter] = useState('');
-  const [month, setMonth] = useState(currentMonth);
+  const month = useMemo(currentMonth, []);
   const [transactions, setTransactions] = useState([]);
   const [completedRevenue, setCompletedRevenue] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -31,13 +35,11 @@ export default function AdminPaymentsPanel() {
       setLoading(true);
       setLoadError(false);
       try {
-        const [year, monthNumber] = month.split('-').map(Number);
-        const lastDay = new Date(year, monthNumber, 0).getDate();
         const response = await adminService.getPaymentTransactions({
           status: 'Completed',
           email: emailFilter.trim() || undefined,
           from: `${month}-01`,
-          to: `${month}-${String(lastDay).padStart(2, '0')}`,
+          to: currentDate(),
         });
         const result = response?.data ?? response;
         const rows = Array.isArray(result?.transactions) ? result.transactions : [];
@@ -66,7 +68,7 @@ export default function AdminPaymentsPanel() {
 
   const exportCsv = () => {
     if (transactions.length === 0) {
-      toast.error('Không có giao dịch trong tháng đã chọn để xuất.');
+      toast.error('Không có giao dịch trong tháng này để xuất.');
       return;
     }
     const header = ['OrderCode', 'Email', 'Plan', 'Amount', 'Status', 'Method', 'PaidAt'];
@@ -99,20 +101,11 @@ export default function AdminPaymentsPanel() {
             <span>Đối soát giao dịch thanh toán</span>
           </h3>
           <p className="text-xs text-theme-muted font-medium mt-0.5">
-            Giao dịch hoàn tất trong {monthLabel}; dữ liệu được tải trực tiếp từ máy chủ.
+            Chỉ hiển thị giao dịch hoàn tất trong {monthLabel}; dữ liệu được tải trực tiếp từ máy chủ.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <label className="sr-only" htmlFor="admin-payment-month">Chọn tháng giao dịch</label>
-          <input
-            id="admin-payment-month"
-            type="month"
-            value={month}
-            max={currentMonth()}
-            onChange={(event) => event.target.value && setMonth(event.target.value)}
-            className="min-h-[44px] px-3.5 py-2 rounded-2xl border border-theme-line bg-theme-page/60 text-xs sm:text-sm font-semibold text-theme-ink focus:outline-none focus:ring-2 focus:ring-theme-brand"
-          />
           <div className="relative">
             <Search className="w-4 h-4 text-theme-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
             <label htmlFor="admin-payment-email" className="sr-only">Tìm theo email khách hàng</label>
