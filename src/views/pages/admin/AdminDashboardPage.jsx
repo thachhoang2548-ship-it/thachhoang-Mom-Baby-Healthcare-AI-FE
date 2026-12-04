@@ -38,6 +38,77 @@ import {
 import toast from "react-hot-toast";
 import { useThemeColors } from "../../../hooks/useThemeColors";
 
+const getCurrentMonthRange = () => {
+  const now = new Date();
+  const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return {
+    from: dateKey(new Date(now.getFullYear(), now.getMonth(), 1)),
+    to: dateKey(now),
+    year: now.getFullYear(),
+    monthIndex: now.getMonth(),
+    today: dateKey(now),
+  };
+};
+
+const summarizeMonthTransactions = (response) => {
+  const transactions = response?.data?.transactions ?? response?.transactions ?? [];
+  const { to, year, monthIndex, today } = getCurrentMonthRange();
+  const revenueByDay = new Map();
+  const plans = new Map();
+  let todayRevenue = 0;
+  let totalRevenue = 0;
+  const payingUsers = new Set();
+
+  transactions.forEach((transaction) => {
+    const amount = Number(transaction.amount || 0);
+    totalRevenue += amount;
+    if (transaction.userId) payingUsers.add(transaction.userId);
+
+    const timestamp = transaction.paidAt || transaction.updatedAt;
+    const localDay = timestamp
+      ? new Date(timestamp).toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 10)
+      : "";
+    if (localDay === today) todayRevenue += amount;
+    if (localDay) revenueByDay.set(localDay, (revenueByDay.get(localDay) || 0) + amount);
+
+    const key = `${transaction.planCode || "unknown"}|${transaction.tier || ""}|${transaction.durationMonths || 0}`;
+    const plan = plans.get(key) || {
+      planCode: transaction.planCode || "Gói dịch vụ",
+      tier: transaction.tier || "",
+      durationMonths: transaction.durationMonths || 0,
+      transactionCount: 0,
+      revenue: 0,
+    };
+    plan.transactionCount += 1;
+    plan.revenue += amount;
+    plans.set(key, plan);
+  });
+
+  const days = Array.from({ length: new Date(year, monthIndex + 1, 0).getDate() }, (_, index) => {
+    const month = `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`;
+    return { month, revenue: revenueByDay.get(month) || 0, transactionCount: 0 };
+  }).filter((day) => day.month <= to);
+
+  transactions.forEach((transaction) => {
+    const timestamp = transaction.paidAt || transaction.updatedAt;
+    if (!timestamp) return;
+    const localDay = new Date(timestamp).toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).slice(0, 10);
+    const day = days.find((item) => item.month === localDay);
+    if (day) day.transactionCount += 1;
+  });
+
+  return {
+    totalRevenue,
+    monthlyRevenue: totalRevenue,
+    todayRevenue,
+    completedTransactionCount: transactions.length,
+    payingUserCount: payingUsers.size,
+    byPlan: Array.from(plans.values()).sort((a, b) => b.revenue - a.revenue),
+    monthlyTrend: days,
+    recentTransactions: transactions.slice(0, 10),
+  };
+};
+
 export default function AdminDashboardPage() {
   const colors = useThemeColors();
   const planColors = [colors.brand, colors.ok, colors.info, colors.warn, colors.muted];
@@ -90,17 +161,19 @@ export default function AdminDashboardPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
+      const monthRange = getCurrentMonthRange();
       if (activeTab === "users") {
         const [usersResult, revenueResult] = await Promise.allSettled([
           adminService.getAllUsers(),
-          adminService.getRevenueSummary(),
+          adminService.getPaymentTransactions({ status: "Completed", from: monthRange.from, to: monthRange.to }),
         ]);
         const usersRes = usersResult.status === "fulfilled" ? usersResult.value : null;
         const revenueRes = revenueResult.status === "fulfilled" ? revenueResult.value : null;
         const usersData = usersRes?.data ?? usersRes;
         if (Array.isArray(usersData)) setUsers(usersData);
-        const revenueData = revenueRes?.data ?? revenueRes;
-        if (revenueRes?.success !== false && revenueData) setRevenueSummary(revenueData);
+        if (revenueRes?.success !== false && revenueRes) {
+          setRevenueSummary(summarizeMonthTransactions(revenueRes));
+        }
       } else if (activeTab === "risk") {
         const res = await adminService.getUsersAtRisk();
         if (res.isSuccess && res.data) setRiskUsers(res.data);
@@ -110,8 +183,8 @@ export default function AdminDashboardPage() {
         if (res.isSuccess && res.data) setBusinessRules(res.data);
         else if (Array.isArray(res.data)) setBusinessRules(res.data);
       } else if (activeTab === "revenue") {
-        const res = await adminService.getRevenueSummary();
-        if (res?.success !== false && res?.data) setRevenueSummary(res.data);
+        const res = await adminService.getPaymentTransactions({ status: "Completed", from: monthRange.from, to: monthRange.to });
+        if (res?.success !== false) setRevenueSummary(summarizeMonthTransactions(res));
       }
     } catch (err) {
       console.error("Failed to load admin data", err);
@@ -334,14 +407,14 @@ export default function AdminDashboardPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
                   {
-                    label: "Tổng doanh thu",
+                    label: "Doanh thu tháng này",
                     value: formatMoney(revenueSummary.totalRevenue),
                     icon: DollarSign,
                     iconBox: "bg-status-ok-bg text-status-ok border border-status-ok-line",
                   },
                   {
-                    label: "Doanh thu tháng này",
-                    value: formatMoney(revenueSummary.monthlyRevenue),
+                    label: "Giao dịch trong tháng",
+                    value: revenueSummary.completedTransactionCount || 0,
                     icon: TrendingUp,
                     iconBox: "bg-theme-brand-soft text-theme-brand border border-theme-brand/20",
                   },
@@ -352,7 +425,7 @@ export default function AdminDashboardPage() {
                     iconBox: "bg-theme-page text-theme-ink border border-theme-line",
                   },
                   {
-                    label: "Hội viên trả phí",
+                    label: "Hội viên trả phí tháng này",
                     value: revenueSummary.payingUserCount || 0,
                     icon: Users,
                     iconBox: "bg-status-warn-bg text-status-warn-text border border-status-warn-line/40",
@@ -383,7 +456,7 @@ export default function AdminDashboardPage() {
                   <div className="flex items-center justify-between gap-3 mb-4">
                     <div>
                       <h3 className="text-base font-bold text-theme-ink">Xu hướng doanh thu</h3>
-                      <p className="text-xs font-medium text-theme-muted mt-0.5">Theo 14 ngày gần nhất</p>
+                      <p className="text-xs font-medium text-theme-muted mt-0.5">Theo ngày trong tháng hiện tại</p>
                     </div>
                     <div className="w-10 h-10 rounded-2xl bg-theme-brand-soft text-theme-brand flex items-center justify-center">
                       <TrendingUp className="w-5 h-5" aria-hidden="true" />
